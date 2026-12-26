@@ -40,7 +40,7 @@ jobs:
           print("Inline JS syntax OK")
           '
       - name: Upload site
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: .
       - name: Deploy to GitHub Pages
