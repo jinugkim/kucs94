@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+STAGED_FILES="$(git diff --cached --name-only --diff-filter=ACMR)"
+if [ -n "$STAGED_FILES" ]; then
+    FORBIDDEN="$(printf '%s\n' "$STAGED_FILES" | grep -E '(^|/)(\.env(\..+)?|.*\.(pem|key|p12))$' | grep -vE '(^|/)\.env\.example$' || true)"
+    if [ -n "$FORBIDDEN" ]; then
+        echo "[pre-commit] 차단: 민감 파일이 스테이징되었습니다:"
+        printf '%s\n' "$FORBIDDEN"
+        exit 1
+    fi
+
+    if git diff --cached --unified=0 -- ':(exclude).githooks/pre-commit' \
+        | grep -E '^\+.*(AIza[0-9A-Za-z_-]{35}|GOCSPX-[0-9A-Za-z_-]{20,}|ya29\.[0-9A-Za-z._-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)' >/dev/null 2>&1; then
+        echo "[pre-commit] 차단: 스테이징된 변경에 평문 시크릿 패턴이 감지되었습니다."
+        exit 1
+    fi
+fi
+
+echo "[pre-commit] Checking inline <script> syntax in index.html..."
+python3 -c '
+import re, subprocess, tempfile
+from pathlib import Path
+html = Path("index.html").read_text(encoding="utf-8")
+for idx, m in enumerate(re.finditer(r"<script(?:\s[^>]*)?>(.*?)</script>", html, re.S | re.I), 1):
+    code = m.group(1).strip()
+    if not code:
+        continue
+    with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8") as tf:
+        tf.write(code)
+        tf.flush()
+        subprocess.run(["node", "--check", tf.name], check=True)
+print("Inline JS syntax OK")
+'
+
+echo "[pre-commit] All checks passed."

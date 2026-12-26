@@ -23,6 +23,22 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Verify inline JS syntax (node --check)
+        run: |
+          python3 -c '
+          import re, subprocess, tempfile
+          from pathlib import Path
+          html = Path("index.html").read_text(encoding="utf-8")
+          for m in re.finditer(r"<script(?:\s[^>]*)?>(.*?)</script>", html, re.S | re.I):
+              code = m.group(1).strip()
+              if not code:
+                  continue
+              with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8") as tf:
+                  tf.write(code)
+                  tf.flush()
+                  subprocess.run(["node", "--check", tf.name], check=True)
+          print("Inline JS syntax OK")
+          '
       - name: Upload site
         uses: actions/upload-pages-artifact@v3
         with:
